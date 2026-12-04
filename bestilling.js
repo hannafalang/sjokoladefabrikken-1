@@ -13,7 +13,7 @@ const packagingLabels = { standard: "Standardemballasje", gave: "Gaveinnpakning"
 document.querySelector("#order-design").textContent = `${chocolate} · ${toppings}`;
 document.querySelector("#order-details").textContent =
   `${plateName ? `Navn: ${plateName} · ` : ""}${packagingLabels[packaging]}`;
-document.querySelector("#order-allergens").textContent = `Oppgitte allergener for hele platen: ${allergens}`;
+document.querySelector("#order-allergens").textContent = `Allergener i hele platen: ${allergens}`;
 const allergenNote = params.get("allergenNote");
 if (allergenNote) document.querySelector("#order-allergen-note").textContent = allergenNote;
 document.querySelector("#order-price").textContent = price;
@@ -22,6 +22,12 @@ if (breakdown) {
   const priceBreakdown = document.querySelector("#order-price-breakdown");
   priceBreakdown.textContent = breakdown;
   priceBreakdown.hidden = false;
+}
+const greeting = params.get("greeting");
+if (greeting) {
+  const greetingSummary = document.querySelector("#order-greeting");
+  greetingSummary.textContent = `Hilsen på forsiden: «${greeting}»`;
+  greetingSummary.hidden = false;
 }
 if (image) {
   const imageSummary = document.querySelector("#order-image");
@@ -58,6 +64,32 @@ function restoreOrderPlate(snapshot) {
   return element;
 }
 
+// Viser platen fra designeren: én eller to sider (forside med bilde/hilsen, bakside med topping)
+try {
+  const preview = JSON.parse(sessionStorage.getItem("chocolate-order-preview"));
+  if (preview?.query === params.toString() && Array.isArray(preview.sides) && preview.sides.length) {
+    const stages = preview.sides.map((side) => {
+      const plate = restoreOrderPlate(side.plate);
+      Object.assign(plate.dataset, side.appearance);
+      plate.setAttribute("role", "img");
+      plate.setAttribute("aria-label", side.label);
+      const label = document.createElement("p");
+      label.className = "flip-hint";
+      label.textContent = side.label;
+      const stage = document.createElement("div");
+      stage.className = "preview-stage order-page__plate";
+      stage.append(label, plate);
+      return stage;
+    });
+    const plates = document.querySelector("#order-plates");
+    plates.replaceChildren(...stages);
+    plates.classList.toggle("order-plates--two", stages.length > 1);
+    plates.hidden = false;
+  }
+} catch {
+  // Bestillingen virker også uten forhåndsvisning hvis nettleserlagring er blokkert.
+}
+
 document.querySelector("#order-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const formData = new FormData(event.currentTarget);
@@ -71,27 +103,8 @@ document.querySelector("#order-form").addEventListener("submit", (event) => {
     deliverySummary.textContent = `Leveringsadresse: ${formData.get("address")}, ${formData.get("postcode")} ${formData.get("city")}`;
     deliverySummary.hidden = false;
   }
-  const unavailable = document.querySelector("#confirmation-preview-unavailable");
-  unavailable.hidden = false;
-  try {
-    const preview = JSON.parse(sessionStorage.getItem("chocolate-order-preview"));
-    if (preview?.query === params.toString() && preview.plate) {
-      const plate = restoreOrderPlate(preview.plate);
-      plate.id = "chocolate-bar";
-      Object.assign(plate.dataset, preview.appearance);
-      plate.setAttribute("role", "img");
-      plate.setAttribute("aria-label", preview.label);
-      const label = document.createElement("p");
-      label.className = "flip-hint";
-      label.textContent = preview.label;
-      document.querySelector("#confirmation-plate-stage").replaceChildren(label, plate);
-      document.querySelector("#confirmation-preview").hidden = false;
-      unavailable.hidden = true;
-    }
-  } catch {
-    // The confirmation is still available when browser storage is unavailable.
-  }
   event.currentTarget.hidden = true;
   document.querySelector("#order-confirmation").hidden = false;
   document.querySelector("#order-page-title").textContent = "Demo-bestilling bekreftet";
+  document.querySelector(".order-page__intro").textContent = "Her er en oppsummering av bestillingen din.";
 });

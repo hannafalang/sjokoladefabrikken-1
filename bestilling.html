@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=plate-preview-2">
-  <script src="bestilling.js?v=plate-preview-2" defer></script>
+  <link rel="stylesheet" href="styles.css?v=etter-test-6">
+  <script src="bestilling.js?v=etter-test-6" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -28,12 +28,14 @@
 
       <div class="order-page__summary" aria-label="Oppsummering av sjokoladeplaten">
         <h2>Din sjokoladeplate</h2>
+        <div class="order-plates" id="order-plates" hidden></div>
         <p id="order-design">Laster design …</p>
         <p id="order-details"></p>
         <p id="order-allergens"></p>
         <p id="order-image" hidden></p>
+        <p id="order-greeting" hidden></p>
         <p class="allergen-disclaimer" id="order-allergen-note">Foreløpige opplysninger. Avklar ingredienser og spor med leverandøren.</p>
-        <p>Vekt i gram er ikke fastsatt.</p>
+        <p>Vekt: ca. 100 g sjokolade + topping (eksempel).</p>
         <p id="order-price-breakdown" hidden></p>
         <div class="price-row"><span>Totalpris (demo)</span><strong id="order-price"></strong></div>
       </div>
@@ -76,11 +78,6 @@
         <h2>Takk, <span id="confirmation-name"></span>!</h2>
         <p id="confirmation-details"></p>
         <p id="confirmation-delivery" hidden></p>
-        <figure class="order-page__preview" id="confirmation-preview" hidden>
-          <figcaption>Forhåndsvisning av sjokoladeplaten</figcaption>
-          <div class="preview-stage order-page__plate" id="confirmation-plate-stage"></div>
-        </figure>
-        <p id="confirmation-preview-unavailable" class="order-demo-note" hidden>Forhåndsvisningen mangler. Gå tilbake til designeren og trykk Bestill på nytt.</p>
         <p class="order-demo-note">Dette er bare en demonstrasjon. Bestillingen er ikke sendt eller lagret.</p>
         <a class="order-button order-button--link" href="index.html">Tilbake til designeren</a>
       </section>

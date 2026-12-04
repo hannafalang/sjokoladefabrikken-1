@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=plate-preview-2">
-  <script src="app.js?v=plate-preview-2" defer></script>
+  <link rel="stylesheet" href="styles.css?v=etter-test-6">
+  <script src="app.js?v=etter-test-6" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -44,68 +44,62 @@
             <button type="button" class="chocolate-option selected" data-chocolate="milk" aria-pressed="true">
               <span class="chocolate-swatch swatch-milk" aria-hidden="true"></span>
               <span>Melkesjokolade</span>
-              <small class="product-allergens">Oppgitt: melk, soya</small>
             </button>
             <button type="button" class="chocolate-option" data-chocolate="dark" aria-pressed="false">
               <span class="chocolate-swatch swatch-dark" aria-hidden="true"></span>
               <span>Mørk sjokolade</span>
-              <small class="product-allergens">Oppgitt: melk, soya</small>
             </button>
             <button type="button" class="chocolate-option" data-chocolate="white" aria-pressed="false">
               <span class="chocolate-swatch swatch-white" aria-hidden="true"></span>
               <span>Hvit sjokolade</span>
-              <small class="product-allergens">Oppgitt: melk, soya</small>
             </button>
             <button type="button" class="chocolate-option" data-chocolate="pink" aria-pressed="false">
               <span class="chocolate-swatch swatch-pink" aria-hidden="true"></span>
               <span>Rosa sjokolade</span>
-              <small class="product-allergens">Oppgitt: melk, soya</small>
             </button>
           </div>
-          <p class="base-price-note">Fra 179 kr · Vekt i gram er ikke fastsatt</p>
-          <p class="allergen-disclaimer">Allergenopplysningene i prototypen er foreløpige. Avklar ingredienser og spor med leverandøren.</p>
+          <p class="base-price-note">Fra 179 kr · ca. 100 g sjokolade (eksempel)</p>
+          <p class="allergen-disclaimer"><strong>Alle sjokoladene inneholder melk og soya.</strong> Allergenopplysningene i prototypen er foreløpige. Avklar ingredienser og spor med leverandøren.</p>
         </section>
 
         <section class="builder-card toppings-card" aria-labelledby="toppings-title">
-          <div class="section-title-row">
-            <h2 id="toppings-title">2. Velg topping</h2>
-            <button class="professor-toggle" id="professor-toggle" type="button" aria-expanded="false" aria-controls="professor-panel">
-              <span aria-hidden="true">✦</span> Smaksprofessoren
-            </button>
-          </div>
-          <p class="field-help">Velg opptil seks toppinger til sjokoladeplaten. Smaksprofessoren kan foreslå kombinasjoner ut fra det du liker.</p>
+          <h2 id="toppings-title">2. Velg topping</h2>
+          <p class="field-help">Velg opptil seks toppinger til sjokoladeplaten, eller få et forslag fra Smaksprofessoren.</p>
 
-          <section class="professor-panel" id="professor-panel" hidden aria-labelledby="professor-title">
-            <div class="professor-panel__header">
-              <div>
-                <h3 id="professor-title">Chat med Smaksprofessoren</h3>
-                <p>Fortell hva du liker, så finner vi en kombinasjon sammen.</p>
-              </div>
-              <button type="button" class="close-button" id="close-professor" aria-label="Lukk">×</button>
-            </div>
-            <div class="chat-log" id="chat-log" role="log" aria-live="polite">
-              <div class="chat-message chat-message--professor">
-                <strong>Smaksprofessoren</strong>
-                <p>Hvilke smaker vil du kombinere? Prøv «syrlig og søtt med hvit sjokolade».</p>
-              </div>
-            </div>
-            <form class="chat-form" id="chat-form">
-              <label for="chat-input">Melding</label>
-              <div class="chat-form__row">
-                <input id="chat-input" type="text" placeholder="F.eks. Hva passer til mørk sjokolade?">
-                <button type="submit">Send</button>
-              </div>
-            </form>
-            <p class="demo-note">Smaksforslagene er enkle demo-forslag, ikke KI-genererte.</p>
+          <section class="allergen-filter" id="allergen-filter" aria-labelledby="allergen-filter-title">
+            <h3 id="allergen-filter-title"><span aria-hidden="true">⚠</span> Allergier? Kryss av det du vil unngå</h3>
+            <p>Toppinger med allergenene du krysser av, kan ikke velges. Smaksprofessoren følger også filteret.</p>
+            <div id="allergen-options" class="allergen-options" role="group" aria-label="Allergener du vil unngå"></div>
+            <label class="severe-allergy"><input id="severe-allergy" type="checkbox"> Jeg har alvorlig allergi</label>
+            <p class="allergen-status" id="allergen-filter-status" role="status"></p>
           </section>
 
-          <details class="allergen-filter">
-            <summary>Allergenfilter</summary>
-            <p>Unngå valgte allergener. Ukjente opplysninger godkjennes ikke av filteret.</p>
-            <div id="allergen-options" class="allergen-options" role="group" aria-label="Allergener du vil unngå"></div>
-            <label class="severe-allergy"><input id="severe-allergy" type="checkbox"> Jeg må ta hensyn til alvorlig allergi</label>
-          </details>
-          <p class="allergen-status" id="allergen-filter-status" role="status"></p>
+          <section class="professor-panel" id="professor-panel" aria-labelledby="professor-title">
+            <div class="professor-panel__header">
+              <span class="professor-avatar" aria-hidden="true">✦</span>
+              <div>
+                <h3 id="professor-title">Usikker? Spør Smaksprofessoren</h3>
+                <p>Velg en smak under eller skriv hva du liker. Du får et forslag og en kort forklaring på hvorfor smakene passer sammen.</p>
+              </div>
+            </div>
+            <div class="quick-choices" role="group" aria-label="Hurtigvalg til Smaksprofessoren">
+              <button type="button" data-prompt="Søtt og salt">Søtt og salt</button>
+              <button type="button" data-prompt="Fruktig og friskt">Fruktig og friskt</button>
+              <button type="button" data-prompt="Noe sprøtt">Noe sprøtt</button>
+              <button type="button" data-prompt="Til barnebursdag">Til barn</button>
+              <button type="button" data-prompt="Overrask meg">Overrask meg</button>
+            </div>
+            <div class="chat-log" id="chat-log" role="log" aria-live="polite" hidden></div>
+            <form class="chat-form" id="chat-form">
+              <label for="chat-input">Eller skriv selv</label>
+              <div class="chat-form__row">
+                <input id="chat-input" type="text" placeholder="F.eks. mørk sjokolade med noe fruktig, uten nøtter">
+                <button type="submit">Spør</button>
+              </div>
+            </form>
+            <p class="demo-note">Forslagene er regelbaserte (ikke KI) og følger allergenfilteret.</p>
+          </section>
+
 
           <label class="search-label" for="topping-search">Søk etter topping</label>
           <input class="search-input" id="topping-search" type="search" placeholder="For eksempel lakris">
@@ -127,13 +121,13 @@
 
         <section class="builder-card personal-card" aria-labelledby="personal-title">
           <h2 id="personal-title">3. Gjør platen personlig</h2>
-          <div class="personal-fields">
+          <div class="personal-fields personal-fields--single">
             <label for="plate-name">Navn på sjokoladen (valgfritt)</label>
             <input id="plate-name" type="text" maxlength="40" placeholder="For eksempel Romeo's Dream">
           </div>
           <div class="decoration-options" role="group" aria-label="Dekor på platen">
             <button type="button" class="selected" data-decoration="none" aria-pressed="true">Ingenting</button>
-            <button type="button" data-decoration="image" aria-pressed="false">Last opp eget bilde (+29 kr)</button>
+            <button type="button" data-decoration="image" aria-pressed="false">Eget bilde (+29 kr)</button>
             <button type="button" data-decoration="text" aria-pressed="false">Skriv en hilsen</button>
           </div>
           <div id="image-fields" hidden>
@@ -160,13 +154,9 @@
                 <option value="handwriting">Håndskrevet kursiv</option>
               </select>
             </div>
-            <div class="decoration-options" role="group" aria-label="Legg til symbol i hilsenen">
-              <button type="button" data-symbol="♥" aria-label="Legg til hjerte">♥</button>
-              <button type="button" data-symbol="★" aria-label="Legg til stjerne">★</button>
-            </div>
           </div>
           <button type="button" class="remove-image" id="remove-image" hidden>Fjern bildet</button>
-          <p class="privacy-note">Bildet vises på forsiden. Toppingene vises på baksiden.</p>
+          <p class="privacy-note">Bilde, hilsen og navn vises på forsiden. Toppingene vises på baksiden.</p>
           <fieldset class="packaging-options">
             <legend>Innpakning</legend>
             <label class="packaging-option selected" data-packaging="standard">
@@ -230,15 +220,19 @@
             <span id="selected-packaging-text">Standardemballasje</span>
           </div>
           <button type="button" class="flip-button" id="flip-chocolate" aria-controls="chocolate-bar" hidden>↻ Vis baksiden</button>
+          <div class="stage-summary" aria-hidden="true">
+            <span class="stage-summary__allergens" id="stage-allergens">Inneholder: Melk, Soya</span>
+            <span class="stage-summary__price"><small>Totalpris (demo)</small> <strong id="stage-price">179 kr</strong><span class="stage-price-change" id="stage-price-change"></span></span>
+          </div>
         </div>
         <div class="preview-details">
           <strong id="preview-chocolate">Melkesjokolade</strong>
           <p id="preview-toppings">Uten topping</p>
-          <p class="quantity-note" id="topping-quantity-note" hidden>Bitene viser hvordan toppingene kan fordeles. Mengde per plate er ikke fastsatt.</p>
-          <p class="allergen-preview" id="preview-allergens">Oppgitte allergener for hele platen: Melk, Soya</p>
+          <p class="quantity-note" id="topping-quantity-note" hidden>Bitene viser hvordan toppingene kan fordeles på platen.</p>
+          <p class="allergen-preview" id="preview-allergens">Allergener i hele platen: Melk, Soya</p>
           <p class="allergen-disclaimer" id="preview-allergen-note">Foreløpige opplysninger. Avklar ingredienser og spor med leverandøren.</p>
-          <p class="price-note" id="price-breakdown">Plate 179 kr</p>
-          <div class="price-row"><span>Totalpris (demo)</span><strong id="preview-price">179 kr</strong></div>
+          <p class="weight-note">Vekt: ca. 100 g sjokolade + topping (eksempel)</p>
+          <p class="price-note"><strong>Prisoversikt:</strong> <span id="price-breakdown">Plate 179 kr</span></p>
           <a class="order-button order-button--link" id="order-button" href="bestilling.html">Bestill <span aria-hidden="true">→</span></a>
           <button type="button" class="share-button" id="share-design">Del bilde</button>
           <p class="order-disclaimer">Prototype – bestillingen lagres eller sendes ikke.</p>
