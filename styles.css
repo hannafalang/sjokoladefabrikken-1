@@ -227,7 +227,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .bar-image { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 15px; background: linear-gradient(145deg, var(--bar-light, #b27b61), var(--bar-dark, #704438)); object-fit: cover; }
 .flip-button { min-height: 36px; padding: 6px 13px; border: 1px solid rgba(106, 37, 45, .35); border-radius: 9px; background: rgba(255, 250, 243, .88); color: var(--wine); font-size: 13px; font-weight: 700; }
 .flip-button:hover { background: white; }
-.bar-name { position: absolute; z-index: 4; right: 8%; bottom: 10%; left: 8%; color: #5a2a1d; font-family: var(--serif); font-size: clamp(11px, 1.5vw, 17px); font-weight: 700; text-align: center; text-shadow: 0 1px 0 #fff6, 1px 2px 1px #35160f55; }
+.bar-name { position: absolute; z-index: 4; bottom: 8%; left: 50%; max-width: 84%; overflow: hidden; padding: 3px 12px; border-radius: 999px; background: rgba(255, 248, 238, .9); box-shadow: 0 2px 4px rgba(53, 22, 15, .3); color: #5a2a1d; font-family: var(--serif); font-size: clamp(11px, 1.5vw, 16px); font-weight: 700; text-align: center; text-overflow: ellipsis; white-space: nowrap; transform: translateX(-50%); }
 .preview-details { padding: 17px 21px 20px; }
 .preview-details > strong { display: block; font-size: 17px; }
 .preview-details > p { margin: 3px 0 12px; color: var(--muted); font-size: 13px; }

@@ -255,7 +255,7 @@ function updatePreview() {
   const showGreeting = state.decoration === "text" && Boolean(state.text.trim()) && !state.previewBack;
   bar.dataset.textDecoration = String(showGreeting);
   const barName = $("#bar-name");
-  const showBarName = Boolean(state.plateName) && !state.previewBack && !showGreeting && !hasPlateArtwork;
+  const showBarName = Boolean(state.plateName) && !state.previewBack;
   barName.hidden = !showBarName;
   barName.textContent = state.plateName;
   const backImage = state.imageMode === "back" ? state.imageUrl : null;
@@ -868,7 +868,7 @@ async function createDesignImage() {
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.fillStyle = "#361c1b";
   context.font = "700 48px Georgia, serif";
-  context.fillText("Min sjokoladeplate", 80, 90);
+  context.fillText(state.plateName ? `Min sjokoladeplate: «${state.plateName}»` : "Min sjokoladeplate", 80, 90, 1040);
   context.fillStyle = "#6e5d58";
   context.font = "24px Arial, sans-serif";
 
@@ -932,6 +932,28 @@ async function createDesignImage() {
       drawBearFace(context, barX, barY, barWidth, barHeight);
     }
 
+  }
+  if (!previewBack && state.plateName) {
+    // Navnet står på en lys etikett nederst på platen, som i forhåndsvisningen
+    context.font = "700 32px Georgia, serif";
+    const labelWidth = Math.min(context.measureText(state.plateName).width + 44, barWidth * 0.84);
+    const labelHeight = 50;
+    const labelX = barX + (barWidth - labelWidth) / 2;
+    const labelY = barY + barHeight * 0.92 - labelHeight;
+    context.shadowColor = "rgba(53, 22, 15, .3)";
+    context.shadowOffsetY = 3;
+    context.shadowBlur = 6;
+    context.beginPath();
+    context.roundRect(labelX, labelY, labelWidth, labelHeight, labelHeight / 2);
+    context.fillStyle = "rgba(255, 248, 238, .92)";
+    context.fill();
+    context.shadowColor = "transparent";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillStyle = "#5a2a1d";
+    context.fillText(state.plateName, barX + barWidth / 2, labelY + labelHeight / 2 + 1, labelWidth - 30);
+    context.textAlign = "left";
+    context.textBaseline = "alphabetic";
   }
   context.restore();
 
@@ -1319,6 +1341,8 @@ document.querySelectorAll("[data-chocolate]").forEach((button) => {
 
 $("#plate-name").addEventListener("input", (event) => {
   state.plateName = event.target.value.trim();
+  // Navnet står på forsiden, så forhåndsvisningen snur seg dit mens kunden skriver
+  if (state.plateName) state.previewBack = false;
   updatePreview();
 });
 
