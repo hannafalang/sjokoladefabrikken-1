@@ -106,7 +106,7 @@ test('removing an image while it is processing prevents the old result from retu
     updatePreview() {}, console,
   };
   vm.createContext(context);
-  vm.runInContext(source.slice(source.indexOf('async function prepareImage(file)')), context);
+  vm.runInContext(source.slice(source.indexOf('async function prepareImage(file)'), source.indexOf('function handleImageFile(')), context);
   const pending = vm.runInContext('prepareImage({name:"old.png"})', context);
   context.imageJob++;
   context.state.sourceFile = null;
@@ -142,7 +142,7 @@ test('changing chocolate reuses the image geometry instead of rebuilding it', ()
   };
   vm.createContext(context);
   const start = source.indexOf('function buildTextRelief(');
-  const end = source.indexOf('async function prepareImage', start);
+  const end = source.indexOf('function showToast(', start);
   vm.runInContext(source.slice(start, end), context);
   vm.runInContext('renderRelief()', context);
   context.state.chocolate = 'dark';
