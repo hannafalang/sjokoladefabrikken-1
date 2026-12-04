@@ -17,7 +17,7 @@ const toppings = [
   { name: "Salt lakris", category: "Salt", allergens: ["Hvete"], paid: true, color: "#382828", shape: "licorice" },
   { name: "Myk karamell", category: "Søtt", allergens: ["Melk"], paid: true, color: "#aa7047", shape: "caramel" },
   { name: "Bringebærbiter", category: "Fruktig", allergens: [], paid: true, color: "#b7395f", shape: "raspberry" },
-  { name: "Havsalt", category: "Salt", paid: true, color: "#f0e5c8", shape: "salt" },
+  { name: "Havsalt", category: "Salt", allergens: [], paid: true, color: "#f0e5c8", shape: "salt" },
   { name: "Mini-marshmallows", category: "Søtt", allergens: [], paid: true, color: "#e9c2c8", shape: "marshmallow" },
   { name: "Kjeksbiter", category: "Sjokolade", allergens: ["Hvete", "Melk"], paid: true, color: "#ad805c", shape: "cookie" },
   { name: "Salte kringler", category: "Salt", allergens: ["Hvete"], paid: true, color: "#865537", shape: "pretzel" },
@@ -113,9 +113,12 @@ function renderToppings() {
     note.textContent = topping.paid ? "+ 9 kr" : "Inkludert";
     const allergens = document.createElement("span");
     allergens.className = "product-allergens";
-    allergens.textContent = topping.allergens?.length
-      ? `Oppgitt: ${topping.allergens.join(", ")}`
-      : "Allergener ikke bekreftet";
+    allergens.textContent = !topping.allergens
+      ? "Allergener ikke oppgitt"
+      : topping.allergens.length ? `Inneholder: ${topping.allergens.join(", ")}` : "Ingen allergener";
+    const blockedByFilter = !selected && !toppingAllowedByFilter(topping);
+    button.classList.toggle("blocked-by-filter", blockedByFilter);
+    if (blockedByFilter) allergens.textContent += " · skjult av filteret";
 
     button.append(createToppingShape(topping), name, allergens, note);
     button.addEventListener("click", () => toggleTopping(topping.name));
@@ -156,7 +159,7 @@ function getAllergens() {
 function toppingAllowedByFilter(topping) {
   if (state.allergenFilter.severe) return false;
   if (!state.allergenFilter.excluded.length) return true;
-  if (!topping.allergens?.length) return false;
+  if (!topping.allergens) return false;
   return !state.allergenFilter.excluded.some((allergenId) => {
     const allergen = allergenOptions.find((option) => option.id === allergenId);
     return allergen?.matches.some((name) => (topping.allergens || []).includes(name));
@@ -177,9 +180,26 @@ function renderAllergenOptions() {
     return label;
   }));
   $("#severe-allergy").checked = state.allergenFilter.severe;
-  $("#allergen-filter-status").textContent = state.allergenFilter.excluded.length || state.allergenFilter.severe
-    ? "Filteret begrenser nye toppinger. Sjekk det du allerede har valgt, og avklar allergener med leverandøren."
-    : "Ingen allergener er valgt.";
+  const blocked = orderBlockedReason();
+  const status = $("#allergen-filter-status");
+  status.textContent = blocked || (state.allergenFilter.excluded.length
+    ? "Filteret er på. Toppinger med disse allergenene kan ikke velges."
+    : "Ingen allergener er valgt. Alle sjokoladene inneholder melk og soya.");
+  status.classList.toggle("allergen-status--warning", Boolean(blocked));
+}
+
+/* Alle sjokoladene i prototypen inneholder melk og soya (eksempeldata).
+   Hvis kunden må unngå dem, eller har alvorlig allergi, må kunden snakke med fabrikken før bestilling. */
+const BASE_ALLERGEN_IDS = ["milk", "soy"];
+function orderBlockedReason() {
+  if (state.allergenFilter.severe) {
+    return "Ved alvorlig allergi kan vi ikke garantere innholdet. Kontakt Sjokoladefabrikken før du bestiller.";
+  }
+  const base = allergenOptions.filter((option) => BASE_ALLERGEN_IDS.includes(option.id)
+    && state.allergenFilter.excluded.includes(option.id)).map((option) => option.name.toLocaleLowerCase("nb"));
+  return base.length
+    ? `Alle sjokoladene inneholder ${new Intl.ListFormat("nb").format(base)}. Kontakt Sjokoladefabrikken før du bestiller.`
+    : "";
 }
 
 function readAllergenFilter() {
@@ -187,6 +207,12 @@ function readAllergenFilter() {
     excluded: [...document.querySelectorAll("#allergen-options input:checked")].map((input) => input.value),
     severe: $("#severe-allergy").checked,
   };
+  // Valgte toppinger som ikke passer med filteret, fjernes fra platen med en gang
+  const removed = toppings.filter((topping) => state.selectedToppings.has(topping.name) && !toppingAllowedByFilter(topping));
+  removed.forEach((topping) => state.selectedToppings.delete(topping.name));
+  if (removed.length) {
+    showToast(`Fjernet fra platen på grunn av allergenfilteret: ${removed.map((topping) => topping.name).join(", ")}.`);
+  }
   renderAllergenOptions();
   renderToppings();
   updatePreview();
@@ -229,7 +255,7 @@ function updatePreview() {
   const showGreeting = state.decoration === "text" && Boolean(state.text.trim()) && !state.previewBack;
   bar.dataset.textDecoration = String(showGreeting);
   const barName = $("#bar-name");
-  const showBarName = Boolean(state.plateName) && !state.previewBack && !showGreeting && !hasPlateArtwork;
+  const showBarName = Boolean(state.plateName) && !state.previewBack;
   barName.hidden = !showBarName;
   barName.textContent = state.plateName;
   const backImage = state.imageMode === "back" ? state.imageUrl : null;
@@ -248,12 +274,12 @@ function updatePreview() {
     : "Uten topping";
   $("#topping-quantity-note").hidden = !selected.length;
 
-  const pieces = selected.length ? Array.from({ length: 24 }, (_, index) => {
-    const piece = createToppingShape(selected[(index * 7) % selected.length], true);
-    piece.style.left = `${7 + (index % 6) * 16 + (index * 17 % 11)}%`;
-    piece.style.top = `${7 + Math.floor(index / 6) * 24 + (index * 13 % 15)}%`;
+  const pieces = selected.length ? toppingLayout(selected.length).map((spot, index) => {
+    const piece = createToppingShape(selected[spot.toppingIndex], true);
+    piece.style.left = `${spot.x * 100}%`;
+    piece.style.top = `${spot.y * 100}%`;
     piece.style.setProperty("--piece-rotation", `${index * 37 % 360}deg`);
-    piece.style.setProperty("--preview-piece-scale", String(0.76 + (index * 7 % 11) * 0.035));
+    piece.style.setProperty("--preview-piece-scale", String(spot.scale));
     return piece;
   }) : [];
   $("#bar-toppings").replaceChildren(...pieces);
@@ -276,16 +302,33 @@ function updatePreview() {
   const imageFee = state.imageUrl ? 29 : 0;
   const shapeFee = state.shape === "rektangel" ? 0 : 19;
   const packagingFee = state.packaging === "gave" ? 39 : state.packaging === "premium" ? 79 : 0;
-  $("#preview-price").textContent = `${179 + paidToppings * 9 + imageFee + shapeFee + packagingFee} kr`;
+  const total = 179 + paidToppings * 9 + imageFee + shapeFee + packagingFee;
+  $("#stage-price").textContent = `${total} kr`;
+  if (lastTotal !== null && total !== lastTotal) showPriceChange(total - lastTotal);
+  lastTotal = total;
   $("#price-breakdown").textContent = ["Plate 179 kr", paidToppings && `topping +${paidToppings * 9} kr`,
     imageFee && `bilde +${imageFee} kr`, shapeFee && `form +${shapeFee} kr`,
     packagingFee && `emballasje +${packagingFee} kr`].filter(Boolean).join(" · ");
-  $("#preview-allergens").textContent = `Oppgitte allergener for hele platen: ${getAllergens().join(", ")}`;
-  const unverified = selected.filter((topping) => !topping.allergens?.length).map((topping) => topping.name);
+  $("#preview-allergens").textContent = `Allergener i hele platen: ${getAllergens().join(", ")}`;
+  $("#stage-allergens").textContent = `Inneholder: ${getAllergens().join(", ")}`;
+  const unverified = selected.filter((topping) => !topping.allergens).map((topping) => topping.name);
   $("#preview-allergen-note").textContent = unverified.length
     ? `Allergenopplysninger mangler for ${unverified.join(", ")}. Avklar ingredienser og spor med leverandøren.`
     : "Foreløpige opplysninger. Avklar ingredienser og spor med leverandøren.";
+  $("#order-button").classList.toggle("is-blocked", Boolean(orderBlockedReason()));
   updatePackagingPreview();
+}
+
+let lastTotal = null;
+let priceChangeTimeout;
+function showPriceChange(difference) {
+  const badge = $("#stage-price-change");
+  badge.textContent = `${difference > 0 ? "+" : "−"}${Math.abs(difference)} kr`;
+  badge.classList.remove("is-visible");
+  void badge.offsetWidth;
+  badge.classList.add("is-visible");
+  window.clearTimeout(priceChangeTimeout);
+  priceChangeTimeout = window.setTimeout(() => badge.classList.remove("is-visible"), 1400);
 }
 
 function releaseUploadedImage() {
@@ -613,6 +656,207 @@ function drawBearFace(context, x, y, width, height) {
   context.stroke();
 }
 
+// Bitene fordeles i et rutenett (8 x 4) med litt tilfeldig plassering i hver rute.
+// Hver topping får like mange biter, og rekkefølgen stokkes så like biter ikke havner ved siden av hverandre.
+// Brukes både i forhåndsvisningen og i delingsbildet. x og y er andeler (0–1) av platen.
+function toppingLayout(toppingCount) {
+  const columns = 8;
+  const rows = 4;
+  const order = Array.from({ length: columns * rows }, (_, index) => index % Math.max(toppingCount, 1));
+  let seed = 7;
+  for (let index = order.length - 1; index > 0; index -= 1) {
+    seed = (seed * 9301 + 49297) % 233280;
+    const swap = Math.floor((seed / 233280) * (index + 1));
+    [order[index], order[swap]] = [order[swap], order[index]];
+  }
+  return order.map((toppingIndex, index) => {
+    const column = index % columns;
+    const row = Math.floor(index / columns);
+    const jitterX = ((index * 37) % 11) / 10 - 0.5;
+    const jitterY = ((index * 53) % 13) / 12 - 0.5;
+    return {
+      toppingIndex,
+      x: (6 + (column + 0.5 + jitterX * 0.6) * (88 / columns)) / 100,
+      y: (8 + (row + 0.5 + jitterY * 0.6) * (84 / rows)) / 100,
+      scale: 0.76 + (index * 7 % 11) * 0.035,
+    };
+  });
+}
+
+/* Tegner en topping på canvas i samme form og farge som i forhåndsvisningen (CSS-formene i styles.css).
+   Målene er i CSS-piksler for en plate på 440 px, og skaleres med k. */
+function drawToppingPiece(context, topping, x, y, k, rotation, scale) {
+  const shape = topping.shape;
+  const color = topping.color;
+  const polygon = (points, width, height) => {
+    context.beginPath();
+    points.forEach(([px, py], index) => {
+      const pointX = (px / 100 - 0.5) * width;
+      const pointY = (py / 100 - 0.5) * height;
+      if (index) context.lineTo(pointX, pointY); else context.moveTo(pointX, pointY);
+    });
+    context.closePath();
+  };
+  const ellipse = (width, height, offsetX = 0, offsetY = 0) => {
+    context.beginPath();
+    context.ellipse(offsetX, offsetY, width / 2, height / 2, 0, 0, Math.PI * 2);
+  };
+  const roundRect = (width, height, radius) => {
+    context.beginPath();
+    context.roundRect(-width / 2, -height / 2, width, height, radius);
+  };
+  const gradient = (from, to, width, height) => {
+    const fill = context.createLinearGradient(-width / 2, -height / 2, width / 2, height / 2);
+    fill.addColorStop(0, from);
+    fill.addColorStop(1, to);
+    return fill;
+  };
+  const dot = (dx, dy, radius, fill) => {
+    context.beginPath();
+    context.arc(dx, dy, radius, 0, Math.PI * 2);
+    context.fillStyle = fill;
+    context.fill();
+  };
+  const leaf = (dx, dy, angle) => {
+    context.save();
+    context.translate(dx, dy);
+    context.rotate(angle * Math.PI / 180);
+    context.beginPath();
+    context.ellipse(0, 0, 4.5, 2.2, 0, 0, Math.PI * 2);
+    context.fillStyle = "#547b3b";
+    context.fill();
+    context.restore();
+  };
+  const turn = (degrees) => context.rotate(degrees * Math.PI / 180);
+
+  context.save();
+  context.translate(x, y);
+  context.rotate(rotation * Math.PI / 180);
+  context.scale(k * scale, k * scale);
+  context.shadowColor = "rgba(60, 24, 13, .35)";
+  context.shadowOffsetX = k;
+  context.shadowOffsetY = 2 * k;
+  context.shadowBlur = k;
+  context.strokeStyle = "rgba(67, 39, 29, .22)";
+  context.lineWidth = 1;
+
+  switch (shape) {
+    case "candy":
+      ellipse(20, 20); context.fillStyle = color; context.fill();
+      context.shadowColor = "transparent"; dot(-3.5, -4.5, 2.6, "rgba(255,255,255,.55)");
+      break;
+    case "gummy":
+      polygon([[20, 5], [37, 0], [50, 12], [63, 0], [80, 5], [83, 27], [100, 37], [91, 52], [84, 47], [91, 93], [69, 100], [51, 76], [31, 100], [9, 93], [16, 48], [8, 52], [0, 37], [17, 27]], 20, 22);
+      context.fillStyle = color; context.fill();
+      context.shadowColor = "transparent"; dot(-2.5, -5.5, 1.5, "#522b2b"); dot(3.5, -5.5, 1.5, "#522b2b");
+      break;
+    case "licorice":
+    case "pretzel":
+      turn(-35);
+      ellipse(shape === "licorice" ? 17 : 16, shape === "licorice" ? 12 : 14);
+      context.strokeStyle = color; context.lineWidth = shape === "licorice" ? 5 : 4; context.stroke();
+      if (shape === "licorice") {
+        context.shadowColor = "transparent";
+        context.beginPath(); context.arc(0, 0, 3, Math.PI * 0.2, Math.PI * 1.5);
+        context.strokeStyle = "#d1a384"; context.lineWidth = 2; context.stroke();
+      }
+      break;
+    case "caramel":
+    case "fudge":
+    case "salted-caramel":
+      polygon([[12, 2], [88, 0], [100, 16], [96, 87], [82, 100], [7, 94], [0, 79], [4, 18]], 23, 21);
+      context.fillStyle = shape === "salted-caramel" ? gradient("#e1b273", color, 23, 21) : color; context.fill();
+      if (shape === "salted-caramel") { context.strokeStyle = "#a86e43"; context.stroke(); }
+      break;
+    case "raspberry":
+      [[-5, -3, "#f398a5"], [1.6, -4.8, "#e88294"], [6, -1, "#e88294"], [-1.8, 2, "#d95473"], [4, 4.4, "#c84165"], [-7.6, 3.6, "#c84165"]]
+        .forEach(([dx, dy, fill]) => dot(dx, dy, 3.4, fill));
+      break;
+    case "salt":
+      turn(20);
+      polygon([[50, 0], [100, 23], [81, 100], [20, 85], [0, 29]], 15, 18);
+      context.fillStyle = gradient("#fffdf1", "#d6d0bb", 15, 18); context.fill();
+      break;
+    case "marshmallow":
+      turn(-12);
+      roundRect(19, 17, 5);
+      context.fillStyle = gradient("#fff7f5", color, 19, 17); context.fill();
+      context.strokeStyle = "#d7aeb6"; context.stroke();
+      break;
+    case "cookie":
+    case "marzipan":
+      polygon([[12, 0], [91, 7], [100, 83], [76, 100], [3, 88], [0, 18]], 20, 19);
+      context.fillStyle = color; context.fill();
+      if (shape === "cookie") {
+        context.shadowColor = "transparent";
+        [[0, 0], [5, 5], [-5, 3], [1, -5]].forEach(([dx, dy]) => dot(dx, dy, 1.5, "#593723"));
+      }
+      break;
+    case "brittle":
+      polygon([[0, 8], [61, 0], [100, 31], [79, 100], [25, 85]], 20, 19);
+      context.fillStyle = color; context.fill();
+      break;
+    case "apple":
+    case "lemon":
+      polygon([[0, 0], [100, 0], [78, 100], [19, 78]], 21, 19);
+      if (shape === "apple") {
+        context.fillStyle = gradient("#c8d77f", color, 21, 19);
+      } else {
+        const fill = context.createLinearGradient(-10.5, 0, 10.5, 0);
+        fill.addColorStop(0, "#fff2a1"); fill.addColorStop(0.18, "#fff2a1"); fill.addColorStop(0.2, color); fill.addColorStop(1, color);
+        context.fillStyle = fill;
+      }
+      context.fill();
+      if (shape === "apple") { context.shadowColor = "transparent"; leaf(3.5, -10, -25); }
+      break;
+    case "orange":
+      turn(-16);
+      context.lineWidth = 3;
+      context.beginPath(); context.ellipse(0, 0, 9, 7, 0, Math.PI, Math.PI * 2); context.strokeStyle = "#f6b366"; context.stroke();
+      context.beginPath(); context.ellipse(0, 0, 9, 7, 0, 0, Math.PI * 0.6); context.strokeStyle = color; context.stroke();
+      break;
+    case "strawberry":
+      turn(8);
+      ellipse(19, 22);
+      context.fillStyle = gradient("#f17b79", color, 19, 22); context.fill();
+      context.strokeStyle = "#a93c4d"; context.stroke();
+      context.shadowColor = "transparent";
+      [[-3.4, -2.6], [3.6, -0.4], [-1.1, 4.2]].forEach(([dx, dy]) => dot(dx, dy, 1, "#ffd294"));
+      leaf(2, -11, -25);
+      break;
+    case "strawberry-piece":
+      turn(-10);
+      polygon([[12, 0], [100, 19], [75, 100], [0, 72]], 20, 18);
+      context.fillStyle = gradient("#f17b79", color, 20, 18); context.fill();
+      context.strokeStyle = "#a93c4d"; context.stroke();
+      context.shadowColor = "transparent";
+      [[-2.6, -2.7], [3.6, 2.3]].forEach(([dx, dy]) => dot(dx, dy, 1, "#ffd294"));
+      break;
+    case "hazelnut":
+      turn(24);
+      ellipse(19, 16);
+      context.fillStyle = gradient("#a46c40", color, 19, 16); context.fill();
+      context.shadowColor = "transparent"; dot(-3.6, -4, 2.4, "rgba(211,162,116,.8)");
+      break;
+    case "cola":
+      ellipse(20, 18);
+      context.fillStyle = color; context.fill();
+      context.shadowColor = "transparent"; dot(-3, -3.6, 2, "#a7777b");
+      break;
+    case "chili":
+      turn(-28);
+      ellipse(24, 12);
+      context.fillStyle = gradient("#ed7860", color, 24, 12); context.fill();
+      context.shadowColor = "transparent";
+      context.beginPath(); context.ellipse(10, -1, 3, 1.5, -0.6, 0, Math.PI * 2); context.fillStyle = "#527443"; context.fill();
+      break;
+    default:
+      roundRect(23, 21, 5);
+      context.fillStyle = color; context.fill();
+  }
+  context.restore();
+}
+
 async function createDesignImage() {
   const canvas = document.createElement("canvas");
   canvas.width = 1200;
@@ -624,16 +868,17 @@ async function createDesignImage() {
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.fillStyle = "#361c1b";
   context.font = "700 48px Georgia, serif";
-  context.fillText("Min sjokoladeplate", 80, 90);
+  context.fillText(state.plateName ? `Min sjokoladeplate: «${state.plateName}»` : "Min sjokoladeplate", 80, 90, 1040);
   context.fillStyle = "#6e5d58";
   context.font = "24px Arial, sans-serif";
 
   const organicShape = state.shape !== "rektangel";
-  const previewBack = state.previewBack;
+  // Delingsbildet viser forsiden når kunden har lagt til bilde eller hilsen, ellers baksiden med toppingene
+  const previewBack = !((state.imageMode === "plate" && state.imageUrl) || (state.decoration === "text" && state.text.trim()));
   const hasFrontImage = state.imageMode === "plate" && state.imageUrl && !previewBack;
   const hasFrontText = state.decoration === "text" && state.text.trim() && !previewBack;
   const barHeight = organicShape ? 560 : 470;
-  const barWidth = organicShape ? 570 : (hasFrontImage || hasFrontText) ? barHeight * 1.8 : 990;
+  const barWidth = organicShape ? 570 : barHeight * 1.8; // samme format som platen i forhåndsvisningen
   const barX = (canvas.width - barWidth) / 2;
   const barY = organicShape ? 155 : 190;
   const [light, dark, piece] = chocolates[state.chocolate].colors;
@@ -675,25 +920,11 @@ async function createDesignImage() {
     await image.decode();
     context.drawImage(image, barX, barY, barWidth, barHeight);
   } else {
-    if (!previewBack && state.imageMode !== "plate") {
+    if (previewBack) {
       const selectedToppings = toppings.filter((topping) => state.selectedToppings.has(topping.name));
-      selectedToppings.forEach((topping, toppingIndex) => {
-        for (let index = 0; index < 4; index += 1) {
-          const x = barX + 55 + ((index * 227 + toppingIndex * 173) % (barWidth - 110));
-          const y = barY + 45 + ((index * 131 + toppingIndex * 97) % (barHeight - 90));
-          const radius = 16 + ((index + toppingIndex) % 4) * 2;
-          context.beginPath();
-          context.arc(x, y, radius, 0, Math.PI * 2);
-          context.fillStyle = topping.color;
-          context.fill();
-          context.strokeStyle = "rgba(67, 39, 29, .45)";
-          context.lineWidth = 3;
-          context.stroke();
-          context.beginPath();
-          context.arc(x - radius / 3, y - radius / 3, 4, 0, Math.PI * 2);
-          context.fillStyle = "rgba(255, 255, 255, .55)";
-          context.fill();
-        }
+      if (selectedToppings.length) toppingLayout(selectedToppings.length).forEach((spot, index) => {
+        drawToppingPiece(context, selectedToppings[spot.toppingIndex], barX + spot.x * barWidth, barY + spot.y * barHeight,
+          barWidth / 440, index * 37 % 360, spot.scale);
       });
     }
 
@@ -701,6 +932,28 @@ async function createDesignImage() {
       drawBearFace(context, barX, barY, barWidth, barHeight);
     }
 
+  }
+  if (!previewBack && state.plateName) {
+    // Navnet står på en lys etikett nederst på platen, som i forhåndsvisningen
+    context.font = "700 32px Georgia, serif";
+    const labelWidth = Math.min(context.measureText(state.plateName).width + 44, barWidth * 0.84);
+    const labelHeight = 50;
+    const labelX = barX + (barWidth - labelWidth) / 2;
+    const labelY = barY + barHeight * 0.92 - labelHeight;
+    context.shadowColor = "rgba(53, 22, 15, .3)";
+    context.shadowOffsetY = 3;
+    context.shadowBlur = 6;
+    context.beginPath();
+    context.roundRect(labelX, labelY, labelWidth, labelHeight, labelHeight / 2);
+    context.fillStyle = "rgba(255, 248, 238, .92)";
+    context.fill();
+    context.shadowColor = "transparent";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillStyle = "#5a2a1d";
+    context.fillText(state.plateName, barX + barWidth / 2, labelY + labelHeight / 2 + 1, labelWidth - 30);
+    context.textAlign = "left";
+    context.textBaseline = "alphabetic";
   }
   context.restore();
 
@@ -710,10 +963,10 @@ async function createDesignImage() {
   context.stroke();
 
   const selectedToppings = toppings.filter((topping) => state.selectedToppings.has(topping.name));
-  const sideDescription = state.previewBack
-    ? state.imageUrl ? `Bakside · ${state.demoImageName || "bilde"}` : "Bakside"
-    : state.imageMode === "plate" ? `Forside · ${state.demoImageName}`
-      : selectedToppings.length ? selectedToppings.map((topping) => topping.name).join(" · ") : "Forside · uten topping";
+  const sideDescription = previewBack
+    ? state.imageUrl && state.imageMode === "back" ? `Bakside · ${state.demoImageName || "bilde"}`
+      : selectedToppings.length ? `Bakside · ${selectedToppings.map((topping) => topping.name).join(", ")}` : "Uten topping"
+    : state.decoration === "text" ? `Forside · hilsen «${state.text.trim()}»` : `Forside · ${state.demoImageName || "eget bilde"}`;
   const packagingLabels = {
     standard: "Standardemballasje",
     gave: "Gaveinnpakning",
@@ -721,10 +974,10 @@ async function createDesignImage() {
   };
   context.fillStyle = "#361c1b";
   context.font = "600 22px Arial, sans-serif";
-  context.fillText(`${sideDescription} · ${packagingLabels[state.packaging]} · ${getAllergens().join(", ")}`, 82, 715, 1035);
+  context.fillText(`${sideDescription} · ${packagingLabels[state.packaging]} · Allergener: ${getAllergens().join(", ")}`, 82, 715, 1035);
   context.font = "700 25px Arial, sans-serif";
   context.textAlign = "right";
-  context.fillText(`Totalpris (demo) ${$("#preview-price").textContent}`, 1118, 765);
+  context.fillText(`Totalpris (demo) ${$("#stage-price").textContent}`, 1118, 765);
   context.textAlign = "left";
 
   const blob = await new Promise((resolve, reject) => {
@@ -749,7 +1002,7 @@ function getDesignDescription() {
   const chocolate = chocolates[state.chocolate].name;
   const selected = [...state.selectedToppings];
   const name = state.plateName ? ` Navn: ${state.plateName}.` : "";
-  return `Min sjokoladeplate: ${chocolate}${selected.length ? ` med ${selected.join(", ")}` : ""}.${name} Totalpris (demo) ${$("#preview-price").textContent}.`;
+  return `Min sjokoladeplate: ${chocolate}${selected.length ? ` med ${selected.join(", ")}` : ""}.${name} Totalpris (demo) ${$("#stage-price").textContent}.`;
 }
 
 async function openShareDialog() {
@@ -830,6 +1083,7 @@ function appendChatMessage(text, sender, action) {
   message.append(label, body);
   if (action) message.append(action);
   const log = $("#chat-log");
+  log.hidden = false;
   log.append(message);
   log.scrollTop = log.scrollHeight;
 }
@@ -877,11 +1131,31 @@ function suggestCombination(prompt) {
     { match: /sterk|sting|krydret/u, chocolate: "dark", topping: "Chiliflak", category: "Sterkt" },
     { match: /nøtt/u, chocolate: "milk", topping: "Hasselnøtter", category: "Nøtter" },
   ];
-  if (state.allergenFilter.severe || state.allergenFilter.excluded.length || /allerg|intoleran|(-fri|fri\b)|tåler ikke|uten\s+(melk|gluten|soya|egg|nøtter|peanøtter|sesam)\b/i.test(prompt)) {
-    appendChatMessage("Allergenopplysningene er ikke bekreftet. Avklar ingredienser og spor med leverandøren før du velger.", "professor");
+  if (state.allergenFilter.severe) {
+    appendChatMessage("Ved alvorlig allergi kan jeg ikke garantere innholdet. Kontakt Sjokoladefabrikken, så hjelper de deg.", "professor");
     return;
   }
-  const [request, excluded = ""] = normalizeTasteRequest(prompt).split(/\b(?:uten|ikke|dropp)\s+/, 2);
+  // Allergener kunden skriver om («uten nøtter», «glutenfri»), brukes sammen med allergenfilteret
+  const { ids: mentionedAllergens, rest } = readAllergenWishes(normalizeTasteRequest(prompt));
+  const avoid = [...new Set([...state.allergenFilter.excluded, ...mentionedAllergens])];
+  if (avoid.some((id) => BASE_ALLERGEN_IDS.includes(id))) {
+    appendChatMessage("Alle sjokoladene våre inneholder melk og soya. Kontakt Sjokoladefabrikken, så finner de en løsning.", "professor");
+    return;
+  }
+  const allowed = (name) => {
+    const topping = toppings.find((candidate) => candidate.name === name);
+    return Boolean(topping?.allergens) && !avoid.some((id) =>
+      allergenOptions.find((option) => option.id === id).matches.some((match) => topping.allergens.includes(match)));
+  };
+  if (!rest && mentionedAllergens.length) {
+    prompt = "forslag";
+  }
+  const special = specialSuggestion(normalizeTasteRequest(prompt), allowed);
+  if (special) {
+    offerSuggestion(special.chocolate, new Set(special.toppings), { avoid, notAllowed: [], mentionedAllergens, intro: special.intro });
+    return;
+  }
+  const [request, excluded = ""] = (rest || normalizeTasteRequest(prompt)).split(/\b(?:uten|ikke|dropp)\s+/, 2);
   const choices = [["dark", /mørk/u], ["white", /hvit/u], ["pink", /rosa/u], ["milk", /melk/u]];
   const bases = choices.filter(([, pattern]) => pattern.test(request));
   if (bases.length > 1) {
@@ -902,15 +1176,22 @@ function suggestCombination(prompt) {
     appendChatMessage("Jeg kjenner ikke igjen alle ønskene etter «med». Sjekk toppinglisten, eller beskriv smaken du vil ha.", "professor");
     return;
   }
-  const picks = new Set(named.filter((name) => !omissions.has(name)));
+  const notAllowed = named.filter((name) => !allowed(name));
+  const picks = new Set(named.filter((name) => !omissions.has(name) && allowed(name)));
   const plain = /^(topping|pynt)(?: |$)/u.test(excluded);
   for (const idea of matches) {
     if (plain || toppings.some(({ name, category }) => picks.has(name) && category === idea.category)) continue;
     const option = [idea.topping, ...toppings.filter(({ category }) => category === idea.category).map(({ name }) => name)]
-      .find((name) => !omissions.has(name));
+      .find((name) => !omissions.has(name) && allowed(name));
     if (option) picks.add(option);
   }
   if (plain) picks.clear();
+  // Bare én smak ønsket: legg til en topping til fra samme kategori, så forslaget blir en kombinasjon
+  if (picks.size === 1 && matches.length === 1 && !named.length) {
+    const extra = toppings.find(({ name, category }) => category === matches[0].category
+      && !picks.has(name) && !omissions.has(name) && allowed(name));
+    if (extra) picks.add(extra.name);
+  }
   if (picks.size > 6) {
     appendChatMessage("Platen har plass til seks typer topping. Hvilke vil du helst ha med?", "professor");
     return;
@@ -922,29 +1203,120 @@ function suggestCombination(prompt) {
   if (!picks.size && !plain) {
     const defaults = chocolate === "white" ? ["Bringebærbiter", "Sitronbiter"]
       : chocolate === "pink" ? ["Jordbærbiter", "Mini-marshmallows"] : ["Myk karamell", "Havsalt"];
-    defaults.filter((name) => !omissions.has(name)).forEach((name) => picks.add(name));
+    defaults.filter((name) => !omissions.has(name) && allowed(name)).forEach((name) => picks.add(name));
   }
   const recommendation = chocolate || matches[0]?.chocolate || state.chocolate;
+  offerSuggestion(recommendation, picks, { avoid, notAllowed, mentionedAllergens });
+}
+
+/* Forklaringer: hvorfor smakene passer sammen */
+const chocolateReasons = {
+  milk: "Melkesjokolade er mild og søt, så den passer med det meste.",
+  dark: "Mørk sjokolade har en fyldig, litt bitter smak som tåler salt og sterke smaker.",
+  white: "Hvit sjokolade er søt og kremet, og blir friskere med noe syrlig eller fruktig.",
+  pink: "Rosa sjokolade har en mild bærsmak som passer med frukt og søtt.",
+};
+const categoryReasons = {
+  "Søtt": "gir en myk og søt smak",
+  "Salt": "får frem sødmen i sjokoladen",
+  "Syrlig": "gir en frisk kontrast til det søte",
+  "Fruktig": "gir friskhet og farge",
+  "Sprøtt": "gir en god knas",
+  "Sterkt": "gir en varm ettersmak",
+  "Nøtter": "gir en rund og nøtteaktig smak",
+  "Sjokolade": "gir ekstra sjokoladesmak og farge",
+};
+function explainCombination(chocolate, picks) {
+  // Toppinger i samme kategori får én felles forklaring
+  const groups = new Map();
+  [...picks].forEach((name) => {
+    const category = toppings.find((candidate) => candidate.name === name).category;
+    groups.set(category, [...(groups.get(category) || []), name.toLocaleLowerCase("nb")]);
+  });
+  const parts = [...groups].map(([category, names]) => `${new Intl.ListFormat("nb").format(names)} ${categoryReasons[category]}`);
+  const sentence = parts.length > 1 ? `${parts.slice(0, -1).join(", ")}, og ${parts.at(-1)}` : parts.join("");
+  const toppingText = parts.length ? ` ${sentence.charAt(0).toLocaleUpperCase("nb")}${sentence.slice(1)}.` : "";
+  return `${chocolateReasons[chocolate]}${toppingText}`;
+}
+
+const surpriseCombinations = [
+  { chocolate: "dark", toppings: ["Havsalt", "Myk karamell"] },
+  { chocolate: "white", toppings: ["Bringebærbiter", "Sitronbiter"] },
+  { chocolate: "milk", toppings: ["Kjeksbiter", "Salt karamell"] },
+  { chocolate: "pink", toppings: ["Jordbærbiter", "Mini-marshmallows"] },
+  { chocolate: "dark", toppings: ["Appelsinskall", "Chiliflak"] },
+  { chocolate: "milk", toppings: ["Krokankrønsj", "Vaniljefudge"] },
+  { chocolate: "white", toppings: ["Surt eple", "Salte kringler"] },
+];
+let surpriseIndex = 0;
+function specialSuggestion(text, allowed) {
+  if (/\b(?:barn|barnebursdag|bursdag|unger|kids)\b/u.test(text)) {
+    const kids = ["Nonstop", "Seigmenn", "Mini-marshmallows", "Jordbærbiter"].filter(allowed).slice(0, 3);
+    return { chocolate: "milk", toppings: kids, intro: "Til barn passer fargerike og søte toppinger." };
+  }
+  if (/\b(?:overrask|tilfeldig|hva som helst)/u.test(text)) {
+    for (let tries = 0; tries < surpriseCombinations.length; tries += 1) {
+      const combination = surpriseCombinations[surpriseIndex % surpriseCombinations.length];
+      surpriseIndex += 1;
+      const allowedToppings = combination.toppings.filter(allowed);
+      if (allowedToppings.length === combination.toppings.length) {
+        return { chocolate: combination.chocolate, toppings: allowedToppings, intro: "Her er en kombinasjon du kanskje ikke hadde tenkt på." };
+      }
+    }
+  }
+  return null;
+}
+
+function offerSuggestion(recommendation, picks, { avoid = [], notAllowed = [], mentionedAllergens = [], intro = "" } = {}) {
   const toppingList = new Intl.ListFormat("nb").format([...picks].map((name) => name.toLocaleLowerCase("nb")));
 
   const apply = document.createElement("button");
   apply.type = "button";
   apply.className = "apply-suggestion";
-  apply.textContent = "Prøv smakskombinasjonen";
+  apply.textContent = "Legg på platen";
   apply.addEventListener("click", () => {
-    if (state.allergenFilter.severe || state.allergenFilter.excluded.length) {
-      appendChatMessage("Forslaget kan ikke brukes sammen med allergenfilteret.", "professor");
-      return;
-    }
+    // Allergener kunden skrev om i chatten, krysses også av i allergenfilteret
+    mentionedAllergens.forEach((id) => {
+      const box = document.querySelector(`#allergen-options input[value="${id}"]`);
+      if (box) box.checked = true;
+    });
+    if (mentionedAllergens.length) readAllergenFilter();
     document.querySelector(`[data-chocolate="${recommendation}"]`).click();
     state.selectedToppings = new Set(picks);
     state.previewBack = picks.size > 0;
     renderToppings();
     updatePreview();
     apply.disabled = true;
-    apply.textContent = "Lagt til på platen";
+    apply.textContent = "Lagt på platen";
+    showToast("Smaksprofessorens forslag er lagt på platen.");
   });
-  appendChatMessage(`Prøv ${chocolates[recommendation].name.toLocaleLowerCase("nb")} ${picks.size ? `med ${toppingList}` : "uten topping"}.`, "professor", apply);
+  const avoidNames = avoid.map((id) => allergenOptions.find((option) => option.id === id).name.toLocaleLowerCase("nb"));
+  const allergyNote = avoid.length ? ` Forslaget er uten ${new Intl.ListFormat("nb", { type: "disjunction" }).format(avoidNames)}.` : "";
+  const skippedNote = notAllowed.length ? ` ${new Intl.ListFormat("nb").format(notAllowed)} passer ikke med allergenene du vil unngå.` : "";
+  const suggestion = `${intro ? `${intro} ` : ""}Prøv ${chocolates[recommendation].name.toLocaleLowerCase("nb")} ${picks.size ? `med ${toppingList}` : "uten topping"}.`;
+  appendChatMessage(`${suggestion} ${explainCombination(recommendation, picks)}${allergyNote}${skippedNote}`, "professor", apply);
+}
+
+const allergenWords = [
+  ["tree-nuts", /\b(?:uten|ikke|tåler ikke)\s+(?:nøtter|nøtt|mandler)\b|\bnøttefri\w*|\bnøtteallergi\w*/u],
+  ["peanuts", /\b(?:uten|ikke|tåler ikke)\s+peanøtt\w*|\bpeanøttallergi\w*/u],
+  ["gluten", /\b(?:uten|ikke|tåler ikke)\s+(?:gluten|hvete)\b|\bglutenfri\w*|\bcøliaki\b/u],
+  ["milk", /\b(?:uten|ikke|tåler ikke)\s+(?:melk|laktose)\b|\bmelkefri\w*|\blaktosefri\w*|\bmelkeallergi\w*|\bvegan\w*/u],
+  ["soy", /\b(?:uten|ikke|tåler ikke)\s+soya\b|\bsoyafri\w*/u],
+  ["eggs", /\b(?:uten|ikke|tåler ikke)\s+egg\b|\beggfri\w*/u],
+  ["sesame", /\b(?:uten|ikke|tåler ikke)\s+sesam\b|\bsesamfri\w*/u],
+];
+function readAllergenWishes(text) {
+  const ids = [];
+  let rest = text;
+  for (const [id, pattern] of allergenWords) {
+    if (pattern.test(rest)) {
+      ids.push(id);
+      rest = rest.replace(new RegExp(pattern.source, "gu"), " ");
+    }
+  }
+  rest = rest.replace(/\b(?:og|med|men)\s*$/u, "").replace(/\s+/gu, " ").trim();
+  return { ids, rest };
 }
 
 function recognizesIngredientList(text, ideas) {
@@ -969,6 +1341,8 @@ document.querySelectorAll("[data-chocolate]").forEach((button) => {
 
 $("#plate-name").addEventListener("input", (event) => {
   state.plateName = event.target.value.trim();
+  // Navnet står på forsiden, så forhåndsvisningen snur seg dit mens kunden skriver
+  if (state.plateName) state.previewBack = false;
   updatePreview();
 });
 
@@ -1016,21 +1390,10 @@ $("#decoration-text").addEventListener("input", (event) => {
 
 $("#decoration-font").addEventListener("change", (event) => {
   state.font = event.target.value;
-  $("#decoration-text").style.font = greetingFonts[state.font].replace("100px", "16px");
+  $("#decoration-text").style.font = greetingFonts[state.font].replace("100px", "1em");
   updatePreview();
 });
 
-document.querySelectorAll("[data-symbol]").forEach((button) => {
-  button.addEventListener("click", () => {
-    const input = $("#decoration-text");
-    const { selectionStart, selectionEnd, value, maxLength } = input;
-    if (value.length - (selectionEnd - selectionStart) < maxLength) {
-      input.setRangeText(button.dataset.symbol, selectionStart, selectionEnd, "end");
-      input.dispatchEvent(new Event("input"));
-    }
-    input.focus();
-  });
-});
 $("#bar-image").addEventListener("load", updatePreview);
 
 $("#topping-filters").addEventListener("click", (event) => {
@@ -1174,15 +1537,11 @@ $("#flip-chocolate").addEventListener("click", () => {
   updatePreview();
 });
 
-$("#professor-toggle").addEventListener("click", () => {
-  const panel = $("#professor-panel");
-  panel.hidden = !panel.hidden;
-  $("#professor-toggle").setAttribute("aria-expanded", String(!panel.hidden));
-});
-
-$("#close-professor").addEventListener("click", () => {
-  $("#professor-panel").hidden = true;
-  $("#professor-toggle").setAttribute("aria-expanded", "false");
+document.querySelectorAll("[data-prompt]").forEach((button) => {
+  button.addEventListener("click", () => {
+    appendChatMessage(button.dataset.prompt, "user");
+    suggestCombination(button.dataset.prompt);
+  });
 });
 
 $("#chat-form").addEventListener("submit", (event) => {
@@ -1198,7 +1557,25 @@ $("#chat-form").addEventListener("submit", (event) => {
   suggestCombination(text);
 });
 
+/* Bestillingssiden viser siden(e) av platen som er designet:
+   forsiden når kunden har bilde, hilsen eller navn, baksiden når det er topping eller bilde på baksiden. */
 function captureOrderPlate() {
+  const originalSide = state.previewBack;
+  const hasFront = Boolean(state.imageUrl && state.imageMode === "plate")
+    || (state.decoration === "text" && Boolean(state.text.trim())) || Boolean(state.plateName);
+  const hasBack = state.selectedToppings.size > 0 || Boolean(state.imageUrl && state.imageMode === "back");
+  const sides = hasFront && hasBack ? [false, true] : hasBack ? [true] : [false];
+  const captured = sides.map((back) => {
+    state.previewBack = back;
+    updatePreview();
+    return capturePlateSide();
+  });
+  state.previewBack = originalSide;
+  updatePreview();
+  return { sides: captured };
+}
+
+function capturePlateSide() {
   const bar = $("#chocolate-bar");
   const face = $(state.previewBack ? ".chocolate-face--back" : ".chocolate-face--front");
   const relief = $("#bar-relief");
@@ -1236,16 +1613,22 @@ function captureOrderPlate() {
 
 $("#order-button").addEventListener("click", (event) => {
   event.preventDefault();
+  const blocked = orderBlockedReason();
+  if (blocked) {
+    showToast(blocked);
+    return;
+  }
   const params = new URLSearchParams({
     chocolate: chocolates[state.chocolate].name,
     toppings: [...state.selectedToppings].join(", "),
     image: state.imageUrl ? (state.demoImageName || "eget bilde") : "",
     imagePosition: state.imageMode === "plate" ? "på forsiden" : "på baksiden",
-    price: $("#preview-price").textContent,
+    price: $("#stage-price").textContent,
     breakdown: $("#price-breakdown").textContent,
     name: state.plateName,
     packaging: state.packaging,
     allergens: getAllergens().join(", "),
+    greeting: state.decoration === "text" ? state.text.trim() : "",
     allergenNote: $("#preview-allergen-note").textContent,
   });
   const query = params.toString();
